@@ -813,6 +813,8 @@ export default function PsicologaSite() {
           position: relative;
           z-index: 1;
           width: 100%;
+          /* height: auto é obrigatório: sem ele o atributo height="1440" vira altura real */
+          height: auto;
           aspect-ratio: 4 / 5;
           object-fit: cover;
           border-radius: 42% 42% 14px 14px;
