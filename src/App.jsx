@@ -15,7 +15,9 @@ const WHATSAPP_NUMBER = '5511987136847'; // formato: 55 + DDD + número, sem esp
 const HERO_VIDEO = '/videos/hero.mp4'; // arquivo em public/videos/ — sem ele, o hero usa um fundo animado
 const VIDEO_FADE = 2; // segundos de transição entre o fim e o recomeço do vídeo
 
-function waLink(mensagem) {
+const WHATSAPP_MENSAGEM = 'Olá, vim pelo site'; // mensagem pronta, sem dados pessoais
+
+function waLink(mensagem = WHATSAPP_MENSAGEM) {
   return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(mensagem)}`;
 }
 
@@ -993,37 +995,10 @@ export default function PsicologaSite() {
           padding-top: 1.8rem; font-size: 0.78rem; color: rgba(241,236,220,0.55);
         }
 
-        /* ---------- botão flutuante whatsapp ---------- */
-        .wa-float {
-          position: fixed;
-          right: 1.2rem;
-          bottom: calc(1.2rem + env(safe-area-inset-bottom, 0px));
-          z-index: 60;
-          width: 58px; height: 58px;
-          border-radius: 50%;
-          background: var(--whatsapp);
-          color: #fff;
-          display: flex; align-items: center; justify-content: center;
-          text-decoration: none;
-          box-shadow: 0 10px 26px rgba(37,211,102,0.4);
-          transition: opacity 1.4s ease 4.5s, transform 1.4s var(--calma) 4.5s;
-        }
-        .wa-float--oculto { opacity: 0; transform: scale(0.8); pointer-events: none; }
-        .wa-float::before {
-          content: '';
-          position: absolute; inset: 0; border-radius: 50%;
-          border: 2px solid var(--whatsapp);
-          animation: pulse-ring 4s ease-out infinite;
-        }
-        @keyframes pulse-ring {
-          0% { transform: scale(1); opacity: 0.45; }
-          100% { transform: scale(1.55); opacity: 0; }
-        }
-
         /* ---------- movimento reduzido ---------- */
         @media (prefers-reduced-motion: reduce) {
-          .hero-item, .hero-midia, .hero-veu, .header, .wa-float, .loader { transition: none !important; }
-          .hero-fallback, .orbe, .retrato-halo, .hero-scroll-ponto, .wa-float::before,
+          .hero-item, .hero-midia, .hero-veu, .header, .loader { transition: none !important; }
+          .hero-fallback, .orbe, .retrato-halo, .hero-scroll-ponto,
           .loader-respiro, .loader-respiro::before, .loader-frase { animation: none !important; }
           .etapa-linha { transform: none; transition: none; }
           .ciclo-palavra { transition: none; transform: none !important; filter: none !important; }
@@ -1050,7 +1025,7 @@ export default function PsicologaSite() {
           </nav>
 
           <a
-            href={waLink(`Olá! Gostaria de agendar uma conversa inicial.`)}
+            href={waLink()}
             target="_blank"
             rel="noopener noreferrer"
             className="btn btn-whatsapp btn-sm header-cta"
@@ -1074,7 +1049,7 @@ export default function PsicologaSite() {
               <a key={l.href} href={l.href} onClick={() => setMenuAberto(false)}>{l.label}</a>
             ))}
             <a
-              href={waLink(`Olá! Gostaria de agendar uma conversa inicial.`)}
+              href={waLink()}
               target="_blank"
               rel="noopener noreferrer"
               className="btn btn-whatsapp"
@@ -1123,7 +1098,7 @@ export default function PsicologaSite() {
           </p>
           <div className="hero-ctas hero-item" style={{ '--d': '3.4s' }}>
             <a
-              href={waLink(`Olá, ${NOME}! Gostaria de agendar uma conversa inicial.`)}
+              href={waLink()}
               target="_blank"
               rel="noopener noreferrer"
               className="btn btn-whatsapp"
@@ -1272,7 +1247,7 @@ export default function PsicologaSite() {
             <div style={{ marginTop: '2.6rem', textAlign: 'center' }}>
               <p style={{ marginBottom: '1.2rem' }}>Não encontrou sua dúvida?</p>
               <a
-                href={waLink('Olá! Tenho uma dúvida sobre o atendimento.')}
+                href={waLink()}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn btn-whatsapp"
@@ -1296,7 +1271,7 @@ export default function PsicologaSite() {
               terapêuticos começam.
             </p>
             <a
-              href={waLink(`Olá! Gostaria de agendar minha conversa inicial.`)}
+              href={waLink()}
               target="_blank"
               rel="noopener noreferrer"
               className="btn btn-cream"
@@ -1326,7 +1301,7 @@ export default function PsicologaSite() {
               <ul className="footer-list">
                 <li>
                   <Phone size={16} />
-                  <a href={waLink(`Olá, ${NOME}!`)} target="_blank" rel="noopener noreferrer">
+                  <a href={waLink()} target="_blank" rel="noopener noreferrer">
                     (11) 98713-6847 · WhatsApp
                   </a>
                 </li>
@@ -1358,16 +1333,7 @@ export default function PsicologaSite() {
         </div>
       </footer>
 
-      {/* ---------------- BOTÃO FLUTUANTE ---------------- */}
-      <a
-        href={waLink(`Olá, ${NOME}! Gostaria de agendar uma conversa.`)}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={`wa-float ${carregado ? '' : 'wa-float--oculto'}`}
-        aria-label="Conversar no WhatsApp"
-      >
-        <MessageCircle size={27} />
-      </a>
+      {/* O botão flutuante do WhatsApp fica no index.html, para aparecer antes do JavaScript */}
     </div>
   );
 }

@@ -1,0 +1,22 @@
+# Redirecionamentos do site (Apache / HostGator)
+#
+# Os parâmetros da URL (?gclid=..., ?utm_source=..., ?fbclid=...) são sempre mantidos:
+# quando o destino de uma RewriteRule não tem "?", o Apache repassa a query string
+# original sem alterar nada. Não adicione "?" nem a flag QSD nestas regras, senão o
+# gclid se perde e o Google Ads deixa de atribuir a conversão ao anúncio.
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # www → sem www, já direto em https (um único redirecionamento)
+  RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]
+  RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]
+
+  # http → https
+  # Atrás da Cloudflare ou de outro proxy, o servidor recebe http mesmo quando o
+  # visitante usou https; os cabeçalhos abaixo evitam um redirecionamento em loop.
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !https
+  RewriteCond %{HTTP:CF-Visitor} !https
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+</IfModule>
