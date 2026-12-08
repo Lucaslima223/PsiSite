@@ -20,7 +20,33 @@
   RewriteCond %{HTTP:CF-Visitor} !https
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 
-  # Política de Privacidade: é uma página do próprio app (React), então o servidor
-  # entrega o index.html nesse endereço (sem redirecionar; a URL continua a mesma).
-  RewriteRule ^politica-de-privacidade/?$ index.html [L]
+  # Política de Privacidade: o build gera o HTML pronto em politica-de-privacidade.html;
+  # o servidor entrega esse arquivo com ou sem a barra no fim (sem redirecionar).
+  RewriteRule ^politica-de-privacidade/?$ politica-de-privacidade.html [L]
+</IfModule>
+
+# Tipos de arquivo que servidores mais antigos não conhecem
+<IfModule mod_mime.c>
+  AddType image/avif .avif
+  AddType video/webm .webm
+  AddType font/woff2 .woff2
+</IfModule>
+
+# Compressão do que é texto (vídeo, imagens e fontes já vêm comprimidos)
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css text/plain text/javascript application/javascript application/json image/svg+xml
+</IfModule>
+
+# Cache
+#  - /assets/ (gerado pelo build, com um código no nome que muda a cada alteração) e
+#    /fonts/ (nome com versão): 1 ano, "immutable" — o navegador nem pergunta de novo.
+#  - HTML: "no-cache" — o navegador sempre confere se há versão nova, então uma
+#    atualização do site aparece na hora (nunca dê cache longo ao HTML).
+<IfModule mod_headers.c>
+  <If "%{REQUEST_URI} =~ m#^/(assets|fonts)/#">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </If>
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
 </IfModule>

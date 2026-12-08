@@ -45,7 +45,8 @@ export default function Privacidade() {
 
   return (
     <div className="pp">
-      <style>{`
+      {/* CSS sem escape: no HTML pré-renderizado o React escaparia aspas e '>' */}
+      <style dangerouslySetInnerHTML={{ __html: `
         .pp {
           --paper: #FAF8F4;
           --ink: #2A2E25;
@@ -55,7 +56,7 @@ export default function Privacidade() {
           --dusk: #262F20;
           --mauve: #A9677A;
           --cream-on-dusk: #F1ECDC;
-          font-family: 'Playfair Display', Georgia, serif;
+          font-family: 'Playfair Display', 'Playfair Fallback', Georgia, serif;
           background: var(--paper);
           color: var(--ink);
           min-height: 100vh;
@@ -137,7 +138,7 @@ export default function Privacidade() {
         }
         .pp-rodape a { color: inherit; }
         .pp-rodape a:hover { color: #fff; }
-      `}</style>
+      ` }} />
 
       <header className="pp-topo">
         <div className="pp-wrap">

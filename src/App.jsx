@@ -2,17 +2,48 @@ import { useState, useEffect, useRef } from 'react';
 import {
   Menu, X, MessageCircle, ChevronDown, Phone, Mail, Video, Clock,
   Instagram, ShieldCheck, Heart, Users, Brain, CloudRain, Sparkles,
-  Sun, Leaf, ArrowRight
+  Sun, Leaf, ArrowRight, Pause, Play
 } from 'lucide-react';
-import fotoPerfil from './images/DSC00038.png';
+// Retrato em AVIF/WebP, em 3 larguras (gerado do original DSC00038.png)
+import retrato400Avif from './images/retrato-400.avif';
+import retrato640Avif from './images/retrato-640.avif';
+import retrato960Avif from './images/retrato-960.avif';
+import retrato400Webp from './images/retrato-400.webp';
+import retrato640Webp from './images/retrato-640.webp';
+import retrato960Webp from './images/retrato-960.webp';
+// Vídeo do hero: 720p, sem áudio, ~1,4 MB (WebM) / ~2,1 MB (MP4), com a emenda do loop
+// já embutida no arquivo (o fim se funde ao começo). Poster leve para o celular e o início.
+import heroWebm from './media/hero.webm';
+import heroMp4 from './media/hero.mp4';
+import posterAvif from './media/hero-poster.avif';
+import posterJpg from './media/hero-poster.jpg';
+import posterAvif640 from './media/hero-poster-640.avif';
+import posterJpg640 from './media/hero-poster-640.jpg';
 // Nome, CRP, e-mail e WhatsApp ficam em src/dados.js (usados também na Política de Privacidade)
 import { NOME, CRP, EMAIL, WHATSAPP_EXIBICAO, ROTA_PRIVACIDADE, waLink } from './dados.js';
 
-/* ------------------------------------------------------------------
-   CONFIGURAÇÃO
-------------------------------------------------------------------- */
-const HERO_VIDEO = '/videos/hero.mp4'; // arquivo em public/videos/ — sem ele, o hero usa um fundo animado
-const VIDEO_FADE = 2; // segundos de transição entre o fim e o recomeço do vídeo
+const RETRATO_SIZES =
+  '(min-width: 1180px) 444px, (min-width: 900px) 40vw, (min-width: 768px) calc(100vw - 5rem), calc(100vw - 2.8rem)';
+
+/* O vídeo só é baixado no computador, depois que a página terminou de carregar.
+   Celular, economia de dados e "reduzir movimento" ficam só com a imagem parada. */
+function podeTocarVideo() {
+  const conexao = navigator.connection;
+  if (conexao && (conexao.saveData || /(^|-)2g$/.test(conexao.effectiveType || ''))) return false;
+  return window.matchMedia('(min-width: 768px)').matches && !reduzMovimento();
+}
+
+// Tira comentários e espaços extras do CSS embutido (menos bytes no HTML e no JavaScript)
+function enxugarCss(css) {
+  return css
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\s+/g, ' ')
+    // espaço ANTES de ":" fica (".psi-site :focus-visible" é diferente de ".psi-site:focus-visible")
+    .replace(/\s*([{};,>])\s*/g, '$1')
+    .replace(/:\s+/g, ':')
+    .replace(/;}/g, '}')
+    .trim();
+}
 
 function reduzMovimento() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -53,14 +84,23 @@ function PalavraCiclica({ palavras, intervalo = 2800 }) {
 /* ------------------------------------------------------------------
    Tela de carregamento — um respiro antes de entrar no site
 ------------------------------------------------------------------- */
-function Loader({ saindo }) {
+/* Abertura: só uma sobreposição de ~1 s por cima do conteúdo, que já vem pronto no HTML.
+   Sai sozinha por CSS (não espera vídeo, fonte nem JavaScript) e pode ser pulada com um
+   clique — o clique funciona antes mesmo do React carregar (ver index.html). */
+function Abertura({ aoTerminar }) {
   return (
-    <div className={`loader ${saindo ? 'loader--saindo' : ''}`} role="status" aria-label="Carregando o site">
+    <div
+      className="loader"
+      data-pular-abertura
+      aria-hidden="true"
+      onAnimationEnd={(e) => { if (e.target === e.currentTarget) aoTerminar(); }}
+    >
       <div className="loader-respiro">
         <Leaf size={28} strokeWidth={1.4} />
       </div>
       <span className="loader-nome">{NOME}</span>
       <span className="loader-frase">Respire fundo</span>
+      <button type="button" className="loader-pular" tabIndex={-1}>Pular</button>
     </div>
   );
 }
@@ -226,16 +266,13 @@ const credenciais = [
 export default function PsicologaSite() {
   const [menuAberto, setMenuAberto] = useState(false);
   const [faqAberta, setFaqAberta] = useState(0);
-  const [carregado, setCarregado] = useState(false);
-  const [loaderVisivel, setLoaderVisivel] = useState(true);
-  const [videoPronto, setVideoPronto] = useState(false);
+  const [aberturaVisivel, setAberturaVisivel] = useState(true);
+  const [videoLigado, setVideoLigado] = useState(false);
+  const [videoTocando, setVideoTocando] = useState(false);
+  const [videoPausado, setVideoPausado] = useState(false);
   const [foraDoHero, setForaDoHero] = useState(false);
-  const [videoAtivo, setVideoAtivo] = useState(0);
-  const [videoSaindo, setVideoSaindo] = useState(null);
   const videoRef = useRef(null);
-  const video2Ref = useRef(null);
   const heroRef = useRef(null);
-  const headerRef = useRef(null);
 
   // Sempre abre no topo (o navegador costuma restaurar a rolagem anterior ao recarregar)
   useEffect(() => {
@@ -243,99 +280,47 @@ export default function PsicologaSite() {
     if (!window.location.hash) window.scrollTo(0, 0);
   }, []);
 
-  // Espera o vídeo e a fonte (com tempo mínimo e máximo) antes de abrir o site
+  // Avisa o banner de cookies (index.html) quando a abertura já saiu de cena
   useEffect(() => {
-    let ativo = true;
-    const video = videoRef.current;
-    const esperaVideo = new Promise((resolve) => {
-      if (!video || video.readyState >= 3) return resolve();
-      video.addEventListener('canplay', resolve, { once: true });
-      video.addEventListener('error', resolve, { once: true });
-      video.querySelector('source')?.addEventListener('error', resolve, { once: true });
-    });
-    const esperaFonte = document.fonts ? document.fonts.ready : Promise.resolve();
-    const minimo = new Promise((r) => setTimeout(r, reduzMovimento() ? 0 : 1800));
-    const maximo = new Promise((r) => setTimeout(r, 5000));
-
-    Promise.all([minimo, Promise.race([Promise.all([esperaVideo, esperaFonte]), maximo])])
-      .then(() => { if (ativo) setCarregado(true); });
-    return () => { ativo = false; };
+    const t = setTimeout(
+      () => window.dispatchEvent(new Event('psi:hero-visivel')),
+      reduzMovimento() ? 100 : 1300
+    );
+    return () => clearTimeout(t);
   }, []);
 
-  // Ao abrir: o vídeo recomeça do início e o loader sai de cena
+  // O vídeo só começa a baixar depois que a página carregou por completo (e só no computador)
   useEffect(() => {
-    document.body.style.overflow = carregado ? '' : 'hidden';
-    if (!carregado) return;
-    if (!window.location.hash) window.scrollTo(0, 0);
+    if (!podeTocarVideo()) return;
+    let cancelado = false;
+    const ligar = () => {
+      if (cancelado) return;
+      const quandoOcioso = window.requestIdleCallback || ((fn) => setTimeout(fn, 200));
+      quandoOcioso(() => { if (!cancelado) setVideoLigado(true); });
+    };
+    if (document.readyState === 'complete') ligar();
+    else window.addEventListener('load', ligar, { once: true });
+    return () => { cancelado = true; window.removeEventListener('load', ligar); };
+  }, []);
+
+  const alternarVideo = () => {
     const video = videoRef.current;
-    if (video) {
-      video.currentTime = 0;
-      if (reduzMovimento()) video.pause();
-      else video.play().catch(() => {});
-    }
-    const t = setTimeout(() => setLoaderVisivel(false), 1500);
-    // Avisa o banner de cookies (index.html) que o título da hero já apareceu.
-    // O h1 entra com atraso de 2s; o banner só vem depois, para não ser o LCP.
-    const tCookies = setTimeout(
-      () => window.dispatchEvent(new Event('psi:hero-visivel')),
-      reduzMovimento() ? 100 : 2600
+    if (!video) return;
+    if (video.paused) { video.play().catch(() => {}); setVideoPausado(false); }
+    else { video.pause(); setVideoPausado(true); }
+  };
+
+  // A nav fica transparente enquanto estiver sobre o hero. IntersectionObserver em vez de
+  // ler getBoundingClientRect a cada rolagem (evita reflow forçado).
+  useEffect(() => {
+    const hero = heroRef.current;
+    if (!hero || !('IntersectionObserver' in window)) return;
+    const obs = new IntersectionObserver(
+      ([entrada]) => setForaDoHero(!entrada.isIntersecting),
+      { rootMargin: '-72px 0px 0px 0px' } // ~altura da nav
     );
-    return () => { clearTimeout(t); clearTimeout(tCookies); };
-  }, [carregado]);
-
-  // Loop sem corte: perto do fim, a outra cópia recomeça por cima e aparece aos poucos
-  useEffect(() => {
-    if (!carregado || reduzMovimento()) return;
-    const videos = [videoRef.current, video2Ref.current];
-    if (videos.some((v) => !v)) return;
-    let ativo = 0;
-    let trocando = false;
-    let timer;
-
-    const aoAvancar = (i) => () => {
-      const atual = videos[i];
-      if (i !== ativo || trocando || !atual.duration) return;
-      if (atual.currentTime < atual.duration - VIDEO_FADE - 0.3) return;
-      trocando = true;
-      const proximo = videos[1 - i];
-      proximo.currentTime = 0;
-      proximo.play().catch(() => {});
-      ativo = 1 - i;
-      setVideoSaindo(i);
-      setVideoAtivo(ativo);
-      timer = setTimeout(() => {
-        atual.pause();
-        setVideoSaindo(null);
-        trocando = false;
-      }, VIDEO_FADE * 1000 + 300);
-    };
-
-    const ouvintes = videos.map((v, i) => {
-      const fn = aoAvancar(i);
-      v.addEventListener('timeupdate', fn);
-      return fn;
-    });
-    return () => {
-      clearTimeout(timer);
-      videos.forEach((v, i) => v.removeEventListener('timeupdate', ouvintes[i]));
-    };
-  }, [carregado]);
-
-  // A nav fica transparente enquanto estiver sobre o hero
-  useEffect(() => {
-    const aoRolar = () => {
-      const hero = heroRef.current;
-      const header = headerRef.current;
-      if (!hero || !header) return;
-      setForaDoHero(hero.getBoundingClientRect().bottom <= header.offsetHeight);
-    };
-    aoRolar();
-    window.addEventListener('scroll', aoRolar, { passive: true });
-    window.addEventListener('resize', aoRolar);
-    return () => {
-      window.removeEventListener('scroll', aoRolar);
-      window.removeEventListener('resize', aoRolar);
-    };
+    obs.observe(hero);
+    return () => obs.disconnect();
   }, []);
 
   const navLinks = [
@@ -348,7 +333,8 @@ export default function PsicologaSite() {
 
   return (
     <div className="psi-site">
-      <style>{`
+      {/* CSS sem escape: no HTML pré-renderizado o React escaparia aspas e '>' */}
+      <style dangerouslySetInnerHTML={{ __html: enxugarCss(`
         .psi-site {
           --paper: #FAF8F4;
           --paper-deep: #F0ECE4;
@@ -363,10 +349,12 @@ export default function PsicologaSite() {
           --mauve: #A9677A;
           --mauve-deep: #8E4F61;
           --cream-on-dusk: #F1ECDC;
-          --whatsapp: #25D366;
-          --whatsapp-deep: #1DA851;
+          /* verde do WhatsApp escurecido para o texto branco ter contraste 4,7:1 (o #25D366
+             original dá 2:1); o botão flutuante, só com ícone, mantém o verde original */
+          --whatsapp: #1E8449;
+          --whatsapp-deep: #15803D;
           --calma: cubic-bezier(.22,.61,.36,1);
-          font-family: 'Playfair Display', serif;
+          font-family: 'Playfair Display', 'Playfair Fallback', Georgia, serif;
           background: var(--paper);
           color: var(--ink);
           overflow-x: hidden;
@@ -392,7 +380,7 @@ export default function PsicologaSite() {
         }
 
         .eyebrow {
-          font-family: 'Playfair Display', serif;
+          font-family: 'Playfair Display', 'Playfair Fallback', Georgia, serif;
           font-weight: 600;
           font-size: 0.74rem;
           letter-spacing: 0.16em;
@@ -409,7 +397,7 @@ export default function PsicologaSite() {
           background: var(--mauve);
         }
 
-        h1, h2, h3 { font-family: 'Playfair Display', serif; margin: 0; color: var(--ink); }
+        h1, h2, h3 { font-family: 'Playfair Display', 'Playfair Fallback', Georgia, serif; margin: 0; color: var(--ink); }
         h1 { font-weight: 600; letter-spacing: -0.01em; }
         h2 { font-weight: 600; letter-spacing: -0.005em; }
         p { line-height: 1.7; color: var(--ink-soft); margin: 0; }
@@ -425,10 +413,9 @@ export default function PsicologaSite() {
         .reveal {
           opacity: 0;
           transform: translateY(28px);
-          filter: blur(4px);
-          transition: opacity 1.4s var(--calma), transform 1.4s var(--calma), filter 1.4s ease;
+          transition: opacity 1.4s var(--calma), transform 1.4s var(--calma);
         }
-        .reveal-visible { opacity: 1; transform: translateY(0); filter: none; }
+        .reveal-visible { opacity: 1; transform: translateY(0); }
         .reveal .eyebrow::before {
           transform: scaleX(0);
           transform-origin: left;
@@ -436,7 +423,7 @@ export default function PsicologaSite() {
         }
         .reveal-visible .eyebrow::before { transform: scaleX(1); }
         @media (prefers-reduced-motion: reduce) {
-          .reveal { opacity: 1; transform: none; filter: none; transition: none; }
+          .reveal { opacity: 1; transform: none; transition: none; }
           .reveal .eyebrow::before { transform: none; transition: none; }
         }
 
@@ -477,7 +464,7 @@ export default function PsicologaSite() {
         .psi-site .btn-whatsapp {
           background: var(--whatsapp);
           color: #fff;
-          box-shadow: 0 10px 24px rgba(37,211,102,0.32);
+          box-shadow: 0 10px 24px rgba(30,132,73,0.3);
         }
         .btn-whatsapp:hover { background: var(--whatsapp-deep); transform: translateY(-2px); }
         .psi-site .btn-outline {
@@ -501,15 +488,18 @@ export default function PsicologaSite() {
           background: rgba(250,248,244,0.9);
           backdrop-filter: blur(12px);
           border-bottom: 1px solid rgba(42,46,37,0.08);
-          transition: background .9s ease, border-color .9s ease, backdrop-filter .9s ease,
-                      opacity 1.8s ease 1.2s, transform 1.8s var(--calma) 1.2s;
+          transition: background .9s ease, border-color .9s ease;
+          animation: cabecalho-entra 1.1s var(--calma) .9s both;
+        }
+        @keyframes cabecalho-entra {
+          from { opacity: 0; transform: translateY(-14px); }
+          to { opacity: 1; transform: none; }
         }
         .header--sobre-hero {
-          background: transparent;
+          background: linear-gradient(180deg, rgba(20,26,16,0.5) 0%, rgba(20,26,16,0.18) 70%, rgba(20,26,16,0) 100%);
           border-bottom-color: transparent;
           backdrop-filter: none;
         }
-        .header--oculto { opacity: 0; transform: translateY(-14px); }
         .brand-name, .brand-tag, .nav-link, .menu-btn { transition: color .9s ease; }
         .header--sobre-hero .brand-name,
         .header--sobre-hero .nav-link,
@@ -533,7 +523,7 @@ export default function PsicologaSite() {
         }
         /* o nome alinha com o menu; a tag fica pendurada logo abaixo, fora do alinhamento */
         .brand { position: relative; display: block; text-decoration: none; }
-        .brand-name { display: block; font-family: 'Playfair Display', serif; font-weight: 600; font-size: 1rem; line-height: 1.2; }
+        .brand-name { display: block; font-family: 'Playfair Display', 'Playfair Fallback', Georgia, serif; font-weight: 600; font-size: 1rem; line-height: 1.2; }
         .brand-tag {
           position: absolute; left: 0; top: calc(100% + 0.2rem);
           white-space: nowrap;
@@ -553,11 +543,12 @@ export default function PsicologaSite() {
         }
         .nav-link::after {
           content: '';
-          position: absolute; left: 0; right: 100%; bottom: 0;
+          position: absolute; left: 0; right: 0; bottom: 0;
           height: 1.5px; background: var(--mauve);
-          transition: right .6s var(--calma);
+          transform: scaleX(0); transform-origin: left;
+          transition: transform .6s var(--calma);
         }
-        .nav-link:hover::after { right: 0; }
+        .nav-link:hover::after { transform: scaleX(1); }
         .header-cta { display: none; }
         @media (min-width: 1080px) { .header-cta { display: inline-flex; } }
         .menu-btn {
@@ -595,9 +586,20 @@ export default function PsicologaSite() {
           gap: 1.3rem;
           text-align: center;
           padding: 1.5rem;
-          transition: opacity 1.4s ease, visibility 1.4s;
+          cursor: pointer;
+          /* fica ~0,9 s e some em 0,5 s — tudo em CSS, sem esperar JavaScript, vídeo ou fonte */
+          animation: abertura-sai .5s ease .9s both;
         }
-        .loader--saindo { opacity: 0; visibility: hidden; }
+        @keyframes abertura-sai {
+          to { opacity: 0; visibility: hidden; pointer-events: none; }
+        }
+        .abertura-pulada .loader { display: none; }
+        .loader-pular {
+          position: absolute; right: 1.2rem; bottom: calc(1.2rem + env(safe-area-inset-bottom, 0px));
+          background: none; border: none; padding: 0.5rem 0.8rem; cursor: pointer;
+          font: inherit; font-size: 0.8rem; letter-spacing: 0.08em;
+          color: var(--forest-deep); text-decoration: underline; text-underline-offset: 3px;
+        }
         .loader-respiro {
           position: relative;
           width: 84px; height: 84px; border-radius: 50%;
@@ -626,12 +628,7 @@ export default function PsicologaSite() {
         .loader-nome { font-size: 1.2rem; font-weight: 500; color: var(--ink); }
         .loader-frase {
           font-size: 0.74rem; letter-spacing: 0.24em; text-transform: uppercase;
-          color: var(--forest);
-          animation: respira-texto 5s ease-in-out infinite;
-        }
-        @keyframes respira-texto {
-          0%, 100% { opacity: 0.4; }
-          50% { opacity: 1; }
+          color: var(--forest-deep);
         }
 
         /* ---------- hero ---------- */
@@ -648,20 +645,26 @@ export default function PsicologaSite() {
         .hero-fundo { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
         .hero-midia {
           position: absolute; inset: 0;
-          transform: scale(1.04);
-          transition: filter 4.5s cubic-bezier(.4,0,.2,1) .9s, transform 14s ease-out;
+          animation: hero-zoom 14s ease-out .6s both;
         }
-        .hero--ativo .hero-midia { filter: blur(10px) saturate(1.05); transform: scale(1.14); }
-        .hero-video {
+        @keyframes hero-zoom { from { transform: scale(1.04); } to { transform: scale(1.14); } }
+        .hero-poster, .hero-video {
           position: absolute; inset: 0;
           width: 100%; height: 100%;
           object-fit: cover;
-          opacity: 0;
-          z-index: 1;
         }
-        /* a cópia que entra aparece por cima; a que sai continua visível por baixo até sumir */
-        .hero-video--ativo { opacity: 1; z-index: 2; transition: opacity 2s ease-in-out; }
-        .hero-video--saindo { opacity: 1; z-index: 1; }
+        .hero-poster { z-index: 1; }
+        .hero-video { z-index: 2; opacity: 0; transition: opacity 1.5s ease; }
+        .hero-video--ativo { opacity: 1; }
+        /* o fundo começa nítido e vai desfocando: a camada de desfoque aparece aos poucos */
+        .hero-desfoque {
+          position: absolute; inset: 0;
+          backdrop-filter: blur(10px) saturate(1.05);
+          -webkit-backdrop-filter: blur(10px) saturate(1.05);
+          opacity: 0;
+          animation: aparece 2.4s ease .8s forwards;
+        }
+        @keyframes aparece { to { opacity: 1; } }
         .hero-fallback {
           position: absolute; inset: -10%;
           background:
@@ -680,23 +683,27 @@ export default function PsicologaSite() {
         .hero-veu {
           position: absolute; inset: 0;
           background: linear-gradient(180deg, rgba(30,37,25,0.42) 0%, rgba(30,37,25,0.38) 45%, rgba(30,37,25,0.62) 100%);
-          opacity: 0.3;
-          transition: opacity 4.5s ease .9s;
+          animation: veu-escurece 2.4s ease .8s both;
         }
-        .hero--ativo .hero-veu { opacity: 1; }
+        @keyframes veu-escurece { from { opacity: 0.3; } to { opacity: 1; } }
 
         .hero-conteudo {
           position: relative; z-index: 2;
           display: flex; flex-direction: column; align-items: center;
         }
-        .hero-item {
-          opacity: 0;
-          transform: translateY(18px);
-          filter: blur(8px);
-          transition: opacity 2s ease, transform 2s var(--calma), filter 2s ease;
-          transition-delay: var(--d, 0s);
+        /* entrada calma, só com opacity/transform, contada a partir da abertura do site */
+        .hero-item { animation: hero-entra 1.1s var(--calma) var(--d, 0s) both; }
+        @keyframes hero-entra {
+          from { opacity: 0; transform: translateY(18px); }
+          to { opacity: 1; transform: none; }
         }
-        .hero--ativo .hero-item { opacity: 1; transform: none; filter: none; }
+        /* o título já está visível por baixo da abertura (é o maior elemento: conta para o LCP);
+           ele só desliza de leve, sem sumir */
+        .hero h1.hero-item { animation-name: titulo-entra; }
+        @keyframes titulo-entra {
+          from { transform: translateY(14px); }
+          to { transform: none; }
+        }
 
         .hero .eyebrow {
           color: var(--sand);
@@ -715,10 +722,9 @@ export default function PsicologaSite() {
           color: var(--cream-on-dusk);
           opacity: 0;
           transform: translateY(0.7em);
-          filter: blur(4px);
-          transition: opacity 1s ease, transform 1s var(--calma), filter 1s ease;
+          transition: opacity 1s ease, transform 1s var(--calma);
         }
-        .ciclo-palavra--ativa { opacity: 1; transform: none; filter: none; transition-delay: .25s; }
+        .ciclo-palavra--ativa { opacity: 1; transform: none; transition-delay: .25s; }
         .ciclo-palavra--saindo { transform: translateY(-0.7em); }
         .sr-only {
           position: absolute; width: 1px; height: 1px;
@@ -778,6 +784,21 @@ export default function PsicologaSite() {
           100% { opacity: 0; transform: translateY(16px); }
         }
         @media (max-height: 640px) { .hero-scroll { display: none; } }
+        .hero-pausa {
+          /* canto inferior direito, ao lado do botão do WhatsApp (o aviso de cookies fica à esquerda) */
+          position: absolute; z-index: 3;
+          right: calc(1.2rem + 58px + 0.9rem); bottom: calc(1.2rem + 11px);
+          display: inline-flex; align-items: center; gap: 0.45rem;
+          padding: 0.5rem 0.85rem;
+          border-radius: 999px;
+          border: 1px solid rgba(241,236,220,0.45);
+          background: rgba(30,37,25,0.45);
+          color: var(--cream-on-dusk);
+          font-size: 0.78rem;
+          cursor: pointer;
+          transition: background .4s ease;
+        }
+        .hero-pausa:hover { background: rgba(30,37,25,0.75); }
         @media (max-width: 640px) {
           .hero { padding: 6.5rem 0 3rem; }
           .hero .eyebrow { display: none; }
@@ -834,12 +855,12 @@ export default function PsicologaSite() {
         .selo-lg .selo-ring { width: 132px; height: 132px; }
         .selo-leaf { color: var(--forest); margin-bottom: 1px; }
         .selo-label {
-          font-family: 'Playfair Display', serif; font-weight: 700;
+          font-family: 'Playfair Display', 'Playfair Fallback', Georgia, serif; font-weight: 700;
           letter-spacing: 0.08em; color: var(--ink); font-size: 0.72rem;
         }
         .selo-lg .selo-label { font-size: 0.85rem; }
         .selo-num {
-          font-family: 'Playfair Display', serif; font-weight: 500;
+          font-family: 'Playfair Display', 'Playfair Fallback', Georgia, serif; font-weight: 500;
           font-size: 0.62rem; color: var(--ink-soft);
         }
         .selo-lg .selo-num { font-size: 0.75rem; }
@@ -868,7 +889,7 @@ export default function PsicologaSite() {
           border-radius: 18px;
           padding: 1.3rem 1.5rem;
         }
-        .crp-card h3 { font-size: 1rem; font-family: 'Playfair Display', serif; font-weight: 700; margin-bottom: 0.2rem; }
+        .crp-card h3 { font-size: 1rem; font-family: 'Playfair Display', 'Playfair Fallback', Georgia, serif; font-weight: 700; margin-bottom: 0.2rem; }
         .crp-card p { font-size: 0.85rem; }
         .crp-card svg { color: var(--forest); flex-shrink: 0; }
 
@@ -900,7 +921,7 @@ export default function PsicologaSite() {
           transition: background .8s ease, transform .8s var(--calma);
         }
         .ajuda-card:hover .ajuda-icon { background: var(--sand); transform: scale(1.06); }
-        .ajuda-card h3 { font-family: 'Playfair Display', serif; font-size: 1.02rem; font-weight: 700; margin-bottom: 0.55rem; line-height: 1.3; }
+        .ajuda-card h3 { font-family: 'Playfair Display', 'Playfair Fallback', Georgia, serif; font-size: 1.02rem; font-weight: 700; margin-bottom: 0.55rem; line-height: 1.3; }
         .ajuda-card p { font-size: 0.9rem; }
 
         /* ---------- processo ---------- */
@@ -910,7 +931,7 @@ export default function PsicologaSite() {
         }
         @media (min-width: 768px) { .processo-grid { grid-template-columns: repeat(3, 1fr); gap: 2rem; } }
         .etapa-num {
-          font-family: 'Playfair Display', serif; font-size: 2.6rem; font-weight: 500;
+          font-family: 'Playfair Display', 'Playfair Fallback', Georgia, serif; font-size: 2.6rem; font-weight: 500;
           color: var(--sand); line-height: 1; margin-bottom: 0.8rem;
         }
         .etapa-linha {
@@ -923,7 +944,7 @@ export default function PsicologaSite() {
           transition: transform 1.8s var(--calma) .6s;
         }
         .reveal-visible .etapa-linha { transform: scaleX(1); }
-        .etapa h3 { font-family: 'Playfair Display', serif; font-size: 1.08rem; font-weight: 700; margin-bottom: 0.5rem; }
+        .etapa h3 { font-family: 'Playfair Display', 'Playfair Fallback', Georgia, serif; font-size: 1.08rem; font-weight: 700; margin-bottom: 0.5rem; }
         .etapa p { font-size: 0.92rem; }
 
         /* ---------- FAQ ---------- */
@@ -936,7 +957,7 @@ export default function PsicologaSite() {
           background: none; border: none; cursor: pointer;
           padding: 1.35rem 0.2rem;
           text-align: left;
-          font-family: 'Playfair Display', serif; font-weight: 600; font-size: 1rem;
+          font-family: 'Playfair Display', 'Playfair Fallback', Georgia, serif; font-weight: 600; font-size: 1rem;
           color: var(--ink);
         }
         .faq-question span { transition: color .6s ease; }
@@ -980,7 +1001,7 @@ export default function PsicologaSite() {
         .footer-brand h3 { color: var(--cream-on-dusk); font-size: 1.25rem; }
         .footer-brand p { color: rgba(241,236,220,0.65); font-size: 0.85rem; margin-top: 0.2rem; }
         .footer h4 {
-          font-family: 'Playfair Display', serif; font-weight: 700; font-size: 0.82rem;
+          font-family: 'Playfair Display', 'Playfair Fallback', Georgia, serif; font-weight: 700; font-size: 0.82rem;
           text-transform: uppercase; letter-spacing: 0.1em; color: var(--sand);
           margin-bottom: 1.1rem;
         }
@@ -1005,21 +1026,20 @@ export default function PsicologaSite() {
 
         /* ---------- movimento reduzido ---------- */
         @media (prefers-reduced-motion: reduce) {
-          .hero-item, .hero-midia, .hero-veu, .header, .loader { transition: none !important; }
-          .hero-fallback, .orbe, .retrato-halo, .hero-scroll-ponto,
-          .loader-respiro, .loader-respiro::before, .loader-frase { animation: none !important; }
+          .loader { display: none; }
+          .hero-item, .hero-midia, .header, .hero-fallback, .orbe, .retrato-halo,
+          .hero-scroll-ponto { animation: none !important; }
+          .hero-desfoque, .hero-veu { animation: none !important; opacity: 1; }
+          .hero-video { transition: none; }
           .etapa-linha { transform: none; transition: none; }
-          .ciclo-palavra { transition: none; transform: none !important; filter: none !important; }
+          .ciclo-palavra { transition: none; transform: none !important; }
         }
-      `}</style>
+      `) }} />
 
-      {loaderVisivel && <Loader saindo={carregado} />}
+      {aberturaVisivel && <Abertura aoTerminar={() => setAberturaVisivel(false)} />}
 
       {/* ---------------- HEADER ---------------- */}
-      <header
-        ref={headerRef}
-        className={`header ${!foraDoHero && !menuAberto ? 'header--sobre-hero' : ''} ${carregado ? '' : 'header--oculto'}`}
-      >
+      <header className={`header ${!foraDoHero && !menuAberto ? 'header--sobre-hero' : ''}`}>
         <div className="wrap header-inner">
           <a href="#topo" className="brand">
             <span className="brand-name">{NOME}</span>
@@ -1070,41 +1090,62 @@ export default function PsicologaSite() {
       </header>
 
       {/* ---------------- HERO ---------------- */}
-      <section ref={heroRef} className={`hero ${carregado ? 'hero--ativo' : ''}`} id="topo">
+      <section ref={heroRef} className="hero" id="topo">
         <div className="hero-fundo" aria-hidden="true">
           <div className="hero-midia">
             <div className="hero-fallback" />
-            {[videoRef, video2Ref].map((ref, i) => (
+            {/* imagem parada: é tudo o que o celular baixa; no computador fica por baixo do vídeo */}
+            <picture>
+              <source media="(max-width: 767px)" srcSet={posterAvif640} type="image/avif" />
+              <source media="(max-width: 767px)" srcSet={posterJpg640} type="image/jpeg" />
+              <source srcSet={posterAvif} type="image/avif" />
+              <img className="hero-poster" src={posterJpg} alt="" width="1280" height="720" fetchpriority="high" decoding="async" />
+            </picture>
+            {videoLigado && (
               <video
-                key={i}
-                ref={ref}
-                className={`hero-video ${videoPronto && videoAtivo === i ? 'hero-video--ativo' : ''} ${videoSaindo === i ? 'hero-video--saindo' : ''}`}
-                autoPlay={i === 0}
+                ref={videoRef}
+                className={`hero-video ${videoTocando ? 'hero-video--ativo' : ''}`}
+                autoPlay
                 muted
-                loop={reduzMovimento()}
+                loop
                 playsInline
                 preload="auto"
-                onPlaying={i === 0 ? () => setVideoPronto(true) : undefined}
+                onPlaying={() => setVideoTocando(true)}
               >
-                <source src={HERO_VIDEO} type="video/mp4" />
+                <source src={heroWebm} type="video/webm" />
+                <source src={heroMp4} type="video/mp4" />
               </video>
-            ))}
+            )}
           </div>
+          {/* o desfoque fica numa camada por cima e só a opacidade dela é animada */}
+          <div className="hero-desfoque" />
           <div className="hero-veu" />
         </div>
 
+        {videoLigado && (
+          <button
+            type="button"
+            className="hero-pausa"
+            onClick={alternarVideo}
+            aria-label={videoPausado ? 'Continuar vídeo de fundo' : 'Pausar vídeo de fundo'}
+          >
+            {videoPausado ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
+            <span>{videoPausado ? 'Continuar vídeo' : 'Pausar vídeo'}</span>
+          </button>
+        )}
+
         <div className="wrap hero-conteudo">
-          <span className="eyebrow hero-item" style={{ '--d': '1.4s' }}>
+          <span className="eyebrow hero-item" style={{ '--d': '0.95s' }}>
             <span>Consulta Psicológica Particular | Atendimento para</span>
             <PalavraCiclica palavras={['Ansiedade', 'Depressão', 'Transtornos', 'Enlutados']} />
           </span>
-          <h1 className="hero-item" style={{ '--d': '2s' }}>
+          <h1 className="hero-item" style={{ '--d': '0.8s' }}>
             Construa uma vida com propósito hoje
           </h1>
-          <p className="hero-sub hero-item" style={{ '--d': '2.8s' }}>
+          <p className="hero-sub hero-item" style={{ '--d': '1.1s' }}>
             Através da terapia online criamos um ambiente acolhedor, confidencial e sem julgamentos. Porque florescemos quando encontramos um lugar seguro para existir.
           </p>
-          <div className="hero-ctas hero-item" style={{ '--d': '3.4s' }}>
+          <div className="hero-ctas hero-item" style={{ '--d': '1.25s' }}>
             <a
               href={waLink()}
               target="_blank"
@@ -1117,7 +1158,7 @@ export default function PsicologaSite() {
               Ver como posso ajudar <ArrowRight size={17} />
             </a>
           </div>
-          <div className="hero-trust hero-item" style={{ '--d': '3.9s' }}>
+          <div className="hero-trust hero-item" style={{ '--d': '1.4s' }}>
             <ShieldCheck size={28} className="hero-trust-icon" />
             <p className="hero-trust-text">
               <strong>Atendimento sigiloso</strong><br />
@@ -1126,7 +1167,7 @@ export default function PsicologaSite() {
           </div>
         </div>
 
-        <a href="#sobre" className="hero-scroll hero-item" style={{ '--d': '4.6s' }} aria-label="Ir para a próxima seção">
+        <a href="#sobre" className="hero-scroll hero-item" style={{ '--d': '1.7s' }} aria-label="Ir para a próxima seção">
           <span className="hero-scroll-ponto" />
         </a>
       </section>
@@ -1137,12 +1178,24 @@ export default function PsicologaSite() {
           <Reveal>
             <div className="retrato">
               <div className="retrato-halo" />
-              <img
-                src={fotoPerfil}
-                alt={`Foto profissional de ${NOME}`}
-                className="retrato-foto"
-                loading="lazy"
-              />
+              <picture>
+                <source
+                  type="image/avif"
+                  srcSet={`${retrato400Avif} 400w, ${retrato640Avif} 640w, ${retrato960Avif} 960w`}
+                  sizes={RETRATO_SIZES}
+                />
+                <img
+                  src={retrato640Webp}
+                  srcSet={`${retrato400Webp} 400w, ${retrato640Webp} 640w, ${retrato960Webp} 960w`}
+                  sizes={RETRATO_SIZES}
+                  width="960"
+                  height="1440"
+                  alt={`Foto profissional de ${NOME}`}
+                  className="retrato-foto"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </picture>
               <Selo size="lg" />
             </div>
           </Reveal>
@@ -1335,7 +1388,7 @@ export default function PsicologaSite() {
           </div>
 
           <div className="footer-bottom">
-            <span>© {new Date().getFullYear()} {NOME} — Psicóloga. {CRP}.</span>
+            <span suppressHydrationWarning>© {new Date().getFullYear()} {NOME} — Psicóloga. {CRP}.</span>
             <span className="footer-links">
               <a href={ROTA_PRIVACIDADE} className="footer-cookies">Política de Privacidade</a>
               {/* abre o aviso de cookies que fica em index.html */}
