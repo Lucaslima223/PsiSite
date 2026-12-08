@@ -5,21 +5,14 @@ import {
   Sun, Leaf, ArrowRight
 } from 'lucide-react';
 import fotoPerfil from './images/DSC00038.png';
+// Nome, CRP, e-mail e WhatsApp ficam em src/dados.js (usados também na Política de Privacidade)
+import { NOME, CRP, EMAIL, WHATSAPP_EXIBICAO, ROTA_PRIVACIDADE, waLink } from './dados.js';
 
 /* ------------------------------------------------------------------
-   CONFIGURAÇÃO — troque pelos dados reais antes de publicar
+   CONFIGURAÇÃO
 ------------------------------------------------------------------- */
-const NOME = 'Vanessa de Campos Francisco';
-const CRP = 'CRP 06/43399';
-const WHATSAPP_NUMBER = '5511987136847'; // formato: 55 + DDD + número, sem espaços/símbolos
 const HERO_VIDEO = '/videos/hero.mp4'; // arquivo em public/videos/ — sem ele, o hero usa um fundo animado
 const VIDEO_FADE = 2; // segundos de transição entre o fim e o recomeço do vídeo
-
-const WHATSAPP_MENSAGEM = 'Olá, vim pelo site'; // mensagem pronta, sem dados pessoais
-
-function waLink(mensagem = WHATSAPP_MENSAGEM) {
-  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(mensagem)}`;
-}
 
 function reduzMovimento() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -281,7 +274,13 @@ export default function PsicologaSite() {
       else video.play().catch(() => {});
     }
     const t = setTimeout(() => setLoaderVisivel(false), 1500);
-    return () => clearTimeout(t);
+    // Avisa o banner de cookies (index.html) que o título da hero já apareceu.
+    // O h1 entra com atraso de 2s; o banner só vem depois, para não ser o LCP.
+    const tCookies = setTimeout(
+      () => window.dispatchEvent(new Event('psi:hero-visivel')),
+      reduzMovimento() ? 100 : 2600
+    );
+    return () => { clearTimeout(t); clearTimeout(tCookies); };
   }, [carregado]);
 
   // Loop sem corte: perto do fim, a outra cópia recomeça por cima e aparece aos poucos
@@ -994,6 +993,15 @@ export default function PsicologaSite() {
           display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between;
           padding-top: 1.8rem; font-size: 0.78rem; color: rgba(241,236,220,0.55);
         }
+        .footer-cookies {
+          background: none; border: none; padding: 0;
+          font: inherit; color: inherit;
+          text-decoration: underline; text-underline-offset: 3px;
+          cursor: pointer;
+        }
+        .footer-cookies:hover { color: #fff; }
+        .footer-links { display: inline-flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; }
+        .footer-cookies:focus-visible { outline: 2px solid var(--mauve); outline-offset: 3px; }
 
         /* ---------- movimento reduzido ---------- */
         @media (prefers-reduced-motion: reduce) {
@@ -1302,12 +1310,12 @@ export default function PsicologaSite() {
                 <li>
                   <Phone size={16} />
                   <a href={waLink()} target="_blank" rel="noopener noreferrer">
-                    (11) 98713-6847 · WhatsApp
+                    {WHATSAPP_EXIBICAO} · WhatsApp
                   </a>
                 </li>
                 <li>
                   <Mail size={16} />
-                  <a href="mailto:contato@vanessacampos.com.br">vanessadecamposf@outlook.com</a>
+                  <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
                 </li>
                 <li>
                   <Instagram size={16} />
@@ -1328,6 +1336,13 @@ export default function PsicologaSite() {
 
           <div className="footer-bottom">
             <span>© {new Date().getFullYear()} {NOME} — Psicóloga. {CRP}.</span>
+            <span className="footer-links">
+              <a href={ROTA_PRIVACIDADE} className="footer-cookies">Política de Privacidade</a>
+              {/* abre o aviso de cookies que fica em index.html */}
+              <button type="button" className="footer-cookies" data-cookies-preferencias>
+                Preferências de cookies
+              </button>
+            </span>
             <span>Todos os direitos reservados.</span>
           </div>
         </div>
