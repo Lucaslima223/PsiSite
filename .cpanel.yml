@@ -5,3 +5,5 @@ deployment:
   tasks:
     - export DEPLOYPATH=/home1/vane6558/public_html/
     - /bin/cp -R * $DEPLOYPATH
+    # o * não inclui arquivos ocultos: o .htaccess (redirecionamentos) vai à parte
+    - /bin/cp .htaccess $DEPLOYPATH

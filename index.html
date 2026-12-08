@@ -1,6 +1,25 @@
 <!doctype html>
 <html lang="pt-BR">
   <head>
+    <!-- Google Tag Manager -->
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
+    </script>
+    <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-W4BZ6DBQ"></script>
+    <!-- End Google Tag Manager -->
+    <script>
+      // Clique no WhatsApp: envia ao GTM só o nome do evento, sem dado nenhum.
+      // Site de psicologia: nada de telefone, mensagem, nome ou endereço do link.
+      // No GTM, use o acionador "Evento personalizado" = whatsapp_click, e não "Clique em links".
+      document.addEventListener('click', function (e) {
+        if (e.target.closest && e.target.closest('a[href^="https://wa.me/"]')) {
+          window.dataLayer.push({ event: 'whatsapp_click' });
+        }
+      }, true);
+    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Vanessa Campos | Psicóloga Online</title>
@@ -14,10 +33,60 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&display=swap"
     />
-    <script type="module" crossorigin src="/assets/index-DOn-F2mo.js"></script>
+    <style>
+      /* Botão flutuante do WhatsApp: fica aqui (e não no React) para aparecer já
+         no primeiro carregamento, por cima da tela de loading e mesmo sem JavaScript */
+      .wa-float {
+        position: fixed;
+        right: 1.2rem;
+        bottom: calc(1.2rem + env(safe-area-inset-bottom, 0px));
+        z-index: 200;
+        width: 58px; height: 58px;
+        border-radius: 50%;
+        background: #25D366;
+        color: #fff;
+        display: flex; align-items: center; justify-content: center;
+        text-decoration: none;
+        box-shadow: 0 10px 26px rgba(37, 211, 102, 0.4);
+        transition: background 0.4s ease, transform 0.4s ease;
+      }
+      .wa-float:hover { background: #1DA851; transform: translateY(-2px); }
+      .wa-float:focus-visible { outline: 2.5px solid #A9677A; outline-offset: 3px; }
+      .wa-float::before {
+        content: '';
+        position: absolute; inset: 0; border-radius: 50%;
+        border: 2px solid #25D366;
+        animation: wa-pulso 4s ease-out infinite;
+      }
+      @keyframes wa-pulso {
+        0% { transform: scale(1); opacity: 0.45; }
+        100% { transform: scale(1.55); opacity: 0; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .wa-float, .wa-float::before { transition: none; animation: none; }
+      }
+    </style>
+    <script type="module" crossorigin src="/assets/index-CdxzMWCh.js"></script>
     <link rel="stylesheet" crossorigin href="/assets/index-BL-lMXPh.css">
   </head>
   <body>
+    <!-- Google Tag Manager (noscript) -->
+    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-W4BZ6DBQ"
+      height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+    <!-- End Google Tag Manager (noscript) -->
+    <!-- WhatsApp: mesmo número de WHATSAPP_NUMBER em src/App.jsx -->
+    <a
+      class="wa-float"
+      href="https://wa.me/5511987136847?text=Ol%C3%A1%2C%20vim%20pelo%20site"
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Conversar no WhatsApp"
+    >
+      <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+      </svg>
+    </a>
     <div id="root"></div>
   </body>
 </html>
