@@ -1,10 +1,49 @@
 <!doctype html>
 <html lang="pt-BR">
   <head>
-    <!-- Google Tag Manager -->
+    <!-- Consentimento (Google Consent Mode v2) — PRECISA vir antes do GTM -->
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
+      // Tudo começa negado. Sem cookies de análise ou anúncios até a pessoa aceitar.
+      gtag('consent', 'default', {
+        ad_storage: 'denied',
+        ad_user_data: 'denied',
+        ad_personalization: 'denied',
+        analytics_storage: 'denied',
+        wait_for_update: 500
+      });
+      gtag('set', 'ads_data_redaction', true);
+
+      // Escolha guardada no aparelho da pessoa (vale 12 meses; depois perguntamos de novo).
+      // ad_personalization fica sempre negado: anúncios personalizados/remarketing
+      // com base em saúde mental não são permitidos pelas políticas do Google.
+      window.psiConsentimento = (function () {
+        var CHAVE = 'psi-consentimento';
+        var VALIDADE = 365 * 24 * 60 * 60 * 1000;
+        function ler() {
+          try {
+            var v = JSON.parse(localStorage.getItem(CHAVE));
+            if (v && (v.escolha === 'aceito' || v.escolha === 'recusado') && Date.now() - v.data < VALIDADE) return v.escolha;
+          } catch (e) {}
+          return null;
+        }
+        function estado(escolha) {
+          var s = escolha === 'aceito' ? 'granted' : 'denied';
+          return { ad_storage: s, ad_user_data: s, analytics_storage: s, ad_personalization: 'denied' };
+        }
+        function salvar(escolha) {
+          try { localStorage.setItem(CHAVE, JSON.stringify({ escolha: escolha, data: Date.now() })); } catch (e) {}
+          gtag('consent', 'update', estado(escolha));
+          dataLayer.push({ event: 'consentimento_atualizado', consentimento: escolha });
+        }
+        var atual = ler();
+        if (atual === 'aceito') gtag('consent', 'update', estado(atual));
+        return { ler: ler, salvar: salvar };
+      })();
+    </script>
+    <!-- Google Tag Manager -->
+    <script>
       gtag('js', new Date());
       dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
     </script>
@@ -34,6 +73,10 @@
       href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&display=swap"
     />
     <style>
+      /* Reserva o espaço da barra de rolagem: enquanto a tela de loading trava a rolagem,
+         a barra some e volta, e sem isso a página inteira "pula" para o lado (CLS). */
+      html { scrollbar-gutter: stable; }
+
       /* Botão flutuante do WhatsApp: fica aqui (e não no React) para aparecer já
          no primeiro carregamento, por cima da tela de loading e mesmo sem JavaScript */
       .wa-float {
@@ -65,15 +108,68 @@
       @media (prefers-reduced-motion: reduce) {
         .wa-float, .wa-float::before { transition: none; animation: none; }
       }
+
+      /* Aviso de cookies: aceitar e recusar com o mesmo peso visual.
+         Velocidade: é position fixed (sobrepõe, não empurra nada → CLS zero), é pequeno e só
+         aparece depois do título da hero, para nunca ser o maior elemento (LCP) da tela. */
+      .cookies {
+        position: fixed;
+        left: 1.2rem;
+        bottom: calc(1.2rem + env(safe-area-inset-bottom, 0px));
+        z-index: 190;
+        max-width: 360px;
+        padding: 0.95rem 1.05rem 0.9rem;
+        background: #FAF8F4;
+        color: #2A2E25;
+        border: 1px solid rgba(42, 46, 37, 0.12);
+        border-radius: 16px;
+        box-shadow: 0 14px 40px rgba(42, 46, 37, 0.16);
+        font-family: 'Playfair Display', Georgia, serif;
+        animation: cookies-entra 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      .cookies[hidden] { display: none; }
+      .cookies-texto { margin: 0 0 0.75rem; font-size: 0.78rem; line-height: 1.5; color: rgba(42, 46, 37, 0.78); }
+      .cookies-texto strong { color: #3D4C37; font-weight: 600; }
+      .cookies-texto a { color: #3D4C37; text-underline-offset: 2px; white-space: nowrap; }
+      .cookies-texto a:hover { color: #A9677A; }
+      .cookies-texto a:focus-visible { outline: 2.5px solid #A9677A; outline-offset: 2px; border-radius: 3px; }
+      .cookies-acoes { display: flex; gap: 0.5rem; }
+      .cookies-acoes button {
+        flex: 1;
+        padding: 0.5rem 0.9rem;
+        border-radius: 999px;
+        border: 1.5px solid #3D4C37;
+        font: inherit; font-size: 0.82rem; font-weight: 500;
+        cursor: pointer;
+        transition: background 0.3s ease, color 0.3s ease;
+      }
+      .cookies-acoes button[data-cookies="recusado"] { background: transparent; color: #3D4C37; }
+      .cookies-acoes button[data-cookies="recusado"]:hover { background: rgba(61, 76, 55, 0.08); }
+      .cookies-acoes button[data-cookies="aceito"] { background: #3D4C37; color: #FAF8F4; }
+      .cookies-acoes button[data-cookies="aceito"]:hover { background: #2F3B2A; }
+      .cookies-acoes button:focus-visible { outline: 2.5px solid #A9677A; outline-offset: 3px; }
+      @keyframes cookies-entra {
+        from { opacity: 0; transform: translateY(12px); }
+        to { opacity: 1; transform: none; }
+      }
+      /* Celular: o aviso ocupa a largura toda e o botão do WhatsApp sobe para ficar visível.
+         Sobe com "translate" (e não "bottom"): transformação não conta como mudança de layout no CLS. */
+      @media (max-width: 640px) {
+        .cookies {
+          left: 0.75rem; right: 0.75rem;
+          bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+          max-width: none;
+        }
+        .wa-float { transition: background 0.4s ease, transform 0.4s ease, translate 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+        .cookies-aberto .wa-float { translate: 0 calc(-1 * (var(--cookies-altura, 120px) + 0.4rem)); }
+      }
+      @media (prefers-reduced-motion: reduce) { .cookies, .wa-float { animation: none; transition: none; } }
     </style>
-    <script type="module" crossorigin src="/assets/index-CdxzMWCh.js"></script>
+    <script type="module" crossorigin src="/assets/index-TsAuFLvs.js"></script>
     <link rel="stylesheet" crossorigin href="/assets/index-BL-lMXPh.css">
   </head>
   <body>
-    <!-- Google Tag Manager (noscript) -->
-    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-W4BZ6DBQ"
-      height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
-    <!-- End Google Tag Manager (noscript) -->
+    <!-- Sem o <noscript> do GTM de propósito: sem JavaScript não há como pedir consentimento. -->
     <!-- WhatsApp: mesmo número de WHATSAPP_NUMBER em src/App.jsx -->
     <a
       class="wa-float"
@@ -87,6 +183,58 @@
         <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
       </svg>
     </a>
+    <!-- Aviso de cookies (só aparece se a pessoa ainda não escolheu) -->
+    <div id="cookies" class="cookies" role="region" aria-label="Aviso de cookies" hidden>
+      <p class="cookies-texto">
+        <strong>Sua privacidade.</strong> Usamos cookies só para medir visitas e anúncios.
+        Nada é ativado sem a sua permissão. <a href="/politica-de-privacidade">Saiba mais</a>
+      </p>
+      <div class="cookies-acoes">
+        <button type="button" data-cookies="recusado">Recusar</button>
+        <button type="button" data-cookies="aceito">Aceitar</button>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var aviso = document.getElementById('cookies');
+        var raiz = document.documentElement;
+        function medir() { raiz.style.setProperty('--cookies-altura', aviso.offsetHeight + 'px'); }
+        function mostrar() {
+          aviso.hidden = false;
+          medir();
+          raiz.classList.add('cookies-aberto');
+        }
+        function esconder() {
+          aviso.hidden = true;
+          raiz.classList.remove('cookies-aberto');
+        }
+        // Primeira visita: o aviso espera o título da hero aparecer (o React avisa com
+        // "psi:hero-visivel"), assim ele nunca é o maior elemento da tela (LCP).
+        // Os 9 s são só uma garantia caso o aviso do React não chegue.
+        if (!window.psiConsentimento.ler()) {
+          var mostrarSePendente = function () {
+            if (aviso.hidden && !window.psiConsentimento.ler()) mostrar();
+          };
+          window.addEventListener('psi:hero-visivel', mostrarSePendente, { once: true });
+          setTimeout(mostrarSePendente, 9000);
+        }
+        window.addEventListener('resize', function () { if (!aviso.hidden) medir(); });
+        document.addEventListener('click', function (e) {
+          var botao = e.target.closest && e.target.closest('[data-cookies]');
+          if (botao) {
+            window.psiConsentimento.salvar(botao.getAttribute('data-cookies'));
+            esconder();
+            return;
+          }
+          // "Preferências de cookies" no rodapé reabre o aviso
+          if (e.target.closest && e.target.closest('[data-cookies-preferencias]')) {
+            mostrar();
+            var foco = aviso.querySelector('button');
+            if (foco) foco.focus();
+          }
+        });
+      })();
+    </script>
     <div id="root"></div>
   </body>
 </html>

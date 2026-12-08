@@ -19,4 +19,8 @@
   RewriteCond %{HTTP:X-Forwarded-Proto} !https
   RewriteCond %{HTTP:CF-Visitor} !https
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+  # Política de Privacidade: é uma página do próprio app (React), então o servidor
+  # entrega o index.html nesse endereço (sem redirecionar; a URL continua a mesma).
+  RewriteRule ^politica-de-privacidade/?$ index.html [L]
 </IfModule>
